@@ -11,6 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kikoté">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.22.0/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -160,6 +161,8 @@ Kikoté</div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.22.0/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/dist/leaflet-maplibre-gl.js"></script>
 <script>
 {
 const OVERPASS = "https://overpass-api.de/api/interpreter";
@@ -182,8 +185,12 @@ let me = {lat:16.2066, lon:-61.4930, real:false};
 let cat = null, places = [], openOnly = false, wlang = "fr", histDone = false, speaking = false;
 
 /* ---------- map ---------- */
-const map = L.map("map", {zoomControl:false}).setView([me.lat, me.lon], 13);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+const map = L.map("map", {zoomControl:false, maxZoom:19}).setView([me.lat, me.lon], 13);
+if(window.maplibregl && L.maplibreGL){
+ L.maplibreGL({style:"https://tiles.openfreemap.org/styles/liberty", attribution:'<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
+} else {
+ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+}
 const layer = L.layerGroup().addTo(map);
 const meMark = L.marker([me.lat, me.lon], {icon:L.divIcon({className:"", html:'<div class="me"></div>', iconSize:[18,18]})}).addTo(map);
 
