@@ -237,19 +237,43 @@ async function overpass(body){
  if(!r.ok) throw new Error("map data server busy (" + r.status + ")"); return r.json();}
 
 /* ---------- explore ---------- */
-function bbox(){const b = map.getBounds(); let s=b.getSouth(), w=b.getWest(), n=b.getNorth(), e=b.getEast();
- if(n-s > 0.5){s=GP.s; w=GP.w; n=GP.n; e=GP.e;} return [s,w,n,e].map(x=>x.toFixed(4)).join(",");}
+function zone(){ // Guadeloupe when the map is there, otherwise about 25 km around the map centre
+ const c = map.getCenter(); if(c.lat > GP.s && c.lat < GP.n && c.lng > GP.w && c.lng < GP.e) return [GP.s, GP.w, GP.n, GP.e];
+ const lon = L.Util.wrapNum(c.lng, [-180, 180], true); return [c.lat-0.25, lon-0.25, c.lat+0.25, lon+0.25];}
+function bbox(){const b = map.getBounds(); let z = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+ if(z[2]-z[0] > 0.5) z = zone(); return z.map(x=>x.toFixed(4)).join(",");}
 async function load(){if(!cat) return;
  $("count").textContent = "Loading real places…"; $("list").innerHTML = '<div class="msg">Loading from OpenStreetMap…</div>';
  try{const j = await overpass(`[out:json][timeout:25];(${cat.q}(${bbox()}););out center tags 300;`);
   places = j.elements.map(toPlace).filter(Boolean); draw();}
  catch(err){$("count").textContent = ""; $("list").innerHTML = `<div class="msg">Could not load: ${esc(err.message)}. Try again in a minute.</div>`;}}
-async function search(text){
- $("count").textContent = "Searching Guadeloupe…"; $("list").innerHTML = '<div class="msg">Searching…</div>';
+async function world(text){ // towns, regions and countries anywhere (one request per search, never while typing)
+ const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=en&q=" + encodeURIComponent(text));
+ if(!r.ok) throw new Error("place search busy (" + r.status + ")"); return r.json();}
+function goTo(w){const [s, n, a, e] = w.boundingbox.map(Number);
+ if(e - a > 180) map.setView([+w.lat, +w.lon], 4); else map.fitBounds([[s, a], [n, e]], {maxZoom:16});
+ layer.clearLayers(); places = []; cat = null; setChips();
+ L.marker([+w.lat, +w.lon], {icon:L.divIcon({className:"", html:'<div class="pin" style="background:#0E2A47"></div>', iconSize:[26,26], iconAnchor:[13,26]}), title:w.name || ""}).addTo(layer);
+ $("count").textContent = w.name || w.display_name.split(",")[0];
+ $("list").innerHTML = `<div class="msg">${esc(w.display_name)}<br>Zoom in on a town, then tap Food, Beaches, Pharmacy… to see places there.</div>`;}
+let searchNo = 0;
+async function search(text){const no = ++searchNo;
+ $("count").textContent = "Searching…"; $("list").innerHTML = '<div class="msg">Searching…</div>';
  const safe = text.replace(/[\\"]/g, "").replace(/[.*+?^${}()|[\]]/g, "\\$&");
- try{const j = await overpass(`[out:json][timeout:25];(nwr["name"~"${safe}",i](${GP.s},${GP.w},${GP.n},${GP.e}););out center tags 100;`);
-  cat = {id:"search", color:"#0E2A47"}; setChips(); places = j.elements.map(toPlace).filter(Boolean); draw(true);}
- catch(err){$("list").innerHTML = `<div class="msg">Could not search: ${esc(err.message)}</div>`;}}
+ const [near, far] = await Promise.allSettled([
+  overpass(`[out:json][timeout:25];(nwr["name"~"${safe}",i](${zone().map(x=>x.toFixed(4)).join(",")}););out center tags 100;`), world(text)]);
+ if(no !== searchNo) return;
+ const spots = near.status === "fulfilled" ? near.value.elements.map(toPlace).filter(Boolean) : [];
+ const areas = far.status === "fulfilled" ? far.value : [];
+ if(!spots.length && areas.length) goTo(areas[0]);
+ else if(spots.length){cat = {id:"search", color:"#0E2A47"}; setChips(); places = spots; draw(true);}
+ else {$("count").textContent = ""; $("list").innerHTML = near.status === "rejected" || far.status === "rejected"
+  ? '<div class="msg">Could not search right now. Try again in a minute.</div>' : `<div class="msg">No place called “${esc(text)}” found.</div>`; return;}
+ const others = spots.length ? areas : areas.slice(1); if(!others.length) return;
+ const box = document.createElement("div");
+ box.innerHTML = '<div class="msg">Elsewhere in the world</div>' + others.map((w, i) => `<button class="card" data-w="${i}" type="button"><span class="ico" style="background:#0FA3A3">${esc((w.name || w.display_name).charAt(0).toUpperCase())}</span><span style="flex:1"><b>${esc(w.name || w.display_name.split(",")[0])}</b><small>${esc(w.display_name)}</small></span></button>`).join("");
+ box.querySelectorAll("[data-w]").forEach(b => b.onclick = () => goTo(others[+b.dataset.w]));
+ $("list").append(box);}
 const hoursTag = p => p.h ? `<span class="tag ${p.h.open ? "open" : "closed"}">${esc(p.h.txt)}</span>` : `<span class="tag unk">Hours not given</span>`;
 function draw(fit){
  places.forEach(p => {p.km = dist(me.lat, me.lon, p.lat, p.lon); p.h = hoursNow(p.t.opening_hours);});

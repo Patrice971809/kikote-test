@@ -1,5 +1,5 @@
 // Kikoté: keeps the app shell so it opens like an app, even with weak signal.
-const CACHE = "kikote-v3";
+const CACHE = "kikote-v4";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./", "./manifest.json", "./icon-192.png"])));
   self.skipWaiting();
